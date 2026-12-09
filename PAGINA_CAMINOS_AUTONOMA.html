@@ -3929,7 +3929,7 @@ const SPEC_TEMPLATES = {"caj_rem":"UEsDBBQAAAAIAKICY11uP/UJZwEAABsGAAATAAAAW0Nvb
   $('b-libex').addEventListener('click', () => { $('p-lib').value = LIB_EJEMPLO; $('p-libu').checked = true; persist(); recompute(); });
   $('b-libclr').addEventListener('click', () => { $('p-lib').value = ''; persist(); recompute(); });
   document.querySelectorAll('#form input, #form select').forEach((i) => i.addEventListener('input', () => { if (i.id === 'p-ter') $('f-corte').hidden = !i.checked; schedule(); }));
-  document.querySelectorAll('[data-ex]').forEach((b) => b.addEventListener('click', () => { limpiarDatos(); setForm(EXAMPLES[b.dataset.ex]); persist(); recompute(); if (b.dataset.ex === 'nuevo') { window.__tipoAsked = false; $('modo-ov').hidden = false; } }));
+  document.querySelectorAll('[data-ex]').forEach((b) => b.addEventListener('click', async () => { /* guarda solo el proyecto activo y suelta su vínculo con la nube: así el nuevo nunca reemplaza al anterior */ try { if (cloud.ses) { const f0 = readForm(); if (cloud.pid ? cloud.dirty : !!(f0.nombre || f0.monto)) { await cguardar(false); } } } catch (e) { if (!confirm('No pude guardar el proyecto actual (' + (e && e.message ? e.message : 'error') + '). ¿Continuar y perder los cambios sin guardar?')) return; } cloud.pid = null; cloud.dirty = false; csave(); cstate(); limpiarDatos(); setForm(EXAMPLES[b.dataset.ex]); persist(); recompute(); if (b.dataset.ex === 'nuevo') { window.__tipoAsked = false; $('modo-ov').hidden = false; } }));
 
 
   /* ---- nube (Supabase): cuenta, proyectos guardados, fotos y mapas ---- */
