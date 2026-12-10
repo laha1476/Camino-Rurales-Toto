@@ -2651,8 +2651,9 @@ const PdfGen = (function () {
     const T = trazo(d, lib, v, { x: 62, y: 56, w: 296, h: 30 }, N, { rotulos: 'rot' });
     const y0 = Math.max(16, Math.min(...T.left.map((q) => q[1]), ...T.right.map((q) => q[1])) - 24), wd = lib.largo, DA = v.datos || {};
     const dR = v.dirR, fq = (f) => (dR ? wd * (1 - f) : wd * f);
-    endBox(d, T.X(pts[0].x) + (dR ? -30 : -4), y0 - 2, 'INICIO DEL PROYECTO', DA.latI || 'PENDIENTE', DA.lonI || 'PENDIENTE');
-    endBox(d, T.X(pts[n - 1].x) + (dR ? -4 : -30), y0 - 2, 'FINAL DEL PROYECTO', DA.latF || 'PENDIENTE', DA.lonF || 'PENDIENTE');
+    { const xa = T.X(pts[0].x) + (dR ? -30 : -4); let xb = T.X(pts[n - 1].x) + (dR ? -4 : -30); if (Math.abs(xb - xa) < 46) xb = xa + (xb >= xa ? 46 : -46);
+      endBox(d, xa, y0 - 2, 'INICIO DEL PROYECTO', DA.latI || 'PENDIENTE', DA.lonI || 'PENDIENTE');
+      endBox(d, xb, y0 - 2, 'FINAL DEL PROYECTO', DA.latF || 'PENDIENTE', DA.lonF || 'PENDIENTE'); }
     let lastBX = -1e9; [0.14, 0.5, 0.86].forEach((f, i) => { const q = fq(f); const bx0 = T.X(T.at(q).x) - 22; if (bx0 - lastBX < 42) return; lastBX = bx0; callBox(d, T, q, 'TRAMO DE CAMINO A MEJORAR', T.X(T.at(q).x) - 22, y0 + 11 + (i % 2) * 2, 38, -T.at(q).w / 2 * T.s); });
     { const sR = T.X(pts[0].x) > T.X(pts[n - 1].x); d.setFont('helvetica', 'bold'); d.setFontSize(6.5); d.text('INICIO DE CAMINO', T.X(pts[0].x) + (sR ? 3 : -3), T.Y(pts[0].y) - T.at(0).w / 2 * T.s - 3, { align: sR ? 'left' : 'right' }); d.text('FINAL DE CAMINO', T.X(pts[n - 1].x) + (sR ? -3 : 3), T.Y(pts[n - 1].y) - T.at(wd).w / 2 * T.s - 3, { align: sR ? 'right' : 'left' }); }
     cubre(d, 715, 508, 785, 526, 772, 519, 'ESCALA: 1/' + N);
