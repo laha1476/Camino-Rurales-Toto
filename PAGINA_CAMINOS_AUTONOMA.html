@@ -2518,7 +2518,8 @@ const PdfGen = (function () {
     let th = 0.5 * Math.atan2(2 * sxy, sxx - syy);
     if (Math.cos(th) * (pn.x - p0.x) + Math.sin(th) * (pn.y - p0.y) < 0) th += Math.PI;
     const dirR = Math.cos(th) < 0, phi = dirR ? Math.PI - th : -th, c = Math.cos(phi), s = Math.sin(phi);
-    const pts = P.map((q) => Object.assign({}, q, { x: q.x * c - q.y * s, y: q.x * s + q.y * c }));
+    const rv = (u) => (u ? [u[0] * c - u[1] * s, u[0] * s + u[1] * c] : u);
+    const pts = P.map((q) => Object.assign({}, q, { x: q.x * c - q.y * s, y: q.x * s + q.y * c }, q.cl ? { cl: rv(q.cl), cr: rv(q.cr) } : {}));
     return { lib: Object.assign({}, lib, { pts }), ang: -phi, dirR };
   }
 
