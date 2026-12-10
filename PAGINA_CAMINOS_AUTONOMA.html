@@ -2181,8 +2181,8 @@ const PdfGen = (function () {
       let lx = -99, ly = -99;
       for (let i = 0; i < n; i++) {
         const p = pts[i], cx = X(p.x), cy = Y(p.y), half = p.w / 2 * s + 1.5;
+        if (i > 0 && i < n - 1 && (Math.hypot(cx - lx, cy - ly) < 8.6 || Math.abs(cx - lx) < 8.2)) continue;
         d.setLineWidth(0.15); d.setDrawColor(0); d.setFillColor(255); d.circle(cx, cy, 0.9, 'FD'); d.circle(cx, cy, 0.35, 'F');
-        if (i > 0 && i < n - 1 && Math.hypot(cx - lx, cy - ly) < 8.6) continue;
         lx = cx; ly = cy;
         const L = ['E-' + (i + 1), prog(p.acu), 'Ancho: ' + nf(p.w, 2) + ' M'], B = [true, false, true];
         const fz = op.rotFs || 5; L.forEach((t, k) => { d.setFont('helvetica', B[k] ? 'bold' : 'normal'); d.setFontSize(fz); const wt = d.getTextWidth(t); d.text(t, cx - fz * 0.52 + k * fz * 0.5, cy + half + 1.5 + wt, { angle: 90 }); });
@@ -2264,8 +2264,9 @@ const PdfGen = (function () {
     const head = (x1, y1, x2, y2, hs, col) => { const a = Math.atan2(y2 - y1, x2 - x1); d.setFillColor(col[0], col[1], col[2]); d.triangle(x2 + hs * 0.4 * Math.cos(a), y2 + hs * 0.4 * Math.sin(a), x2 - hs * Math.cos(a - 0.42), y2 - hs * Math.sin(a - 0.42), x2 - hs * Math.cos(a + 0.42), y2 - hs * Math.sin(a + 0.42), 'F'); };
     // bombeo transversal: flechas finas negras del eje hacia los bordillos
     d.setLineWidth(0.12); d.setDrawColor(0);
-    const pitch = Math.max(5, 7 / s);
+    const pitch = Math.max(5, 7 / s), qFan = Math.max(0, ...((T.pts || []).filter((p) => p.cl).map((p) => p.acu)));
     for (let q = pitch / 2; q < largo - 1; q += pitch) {
+      if (q < qFan + 0.5) continue;
       const c = T.at(q), x = T.X(c.x), y = T.Y(c.y), nx = c.ty, ny = c.tx, h = c.w / 2 * s - 1.3;
       if (h < 1) continue;
       [-1, 1].forEach((sd) => { const x2 = x + sd * nx * h, y2 = y + sd * ny * h; d.line(x, y, x2, y2); head(x, y, x2, y2, 1.1, [0, 0, 0]); });
@@ -2451,8 +2452,9 @@ const PdfGen = (function () {
     const lib = v.lib, pts = lib.pts, largo = pts[pts.length - 1].acu, s = T.s;
     const head = (x1, y1, x2, y2, hs, col) => { const a = Math.atan2(y2 - y1, x2 - x1); d.setFillColor(col[0], col[1], col[2]); d.triangle(x2 + hs * 0.4 * Math.cos(a), y2 + hs * 0.4 * Math.sin(a), x2 - hs * Math.cos(a - 0.42), y2 - hs * Math.sin(a - 0.42), x2 - hs * Math.cos(a + 0.42), y2 - hs * Math.sin(a + 0.42), 'F'); };
     d.setLineWidth(0.12); d.setDrawColor(0);
-    const pitch = Math.max(5, 7 / s);
+    const pitch = Math.max(5, 7 / s), qFan = Math.max(0, ...((T.pts || []).filter((p) => p.cl).map((p) => p.acu)));
     for (let q = pitch / 2; q < largo - 1; q += pitch) {
+      if (q < qFan + 0.5) continue;
       const c = T.at(q), x = T.X(c.x), y = T.Y(c.y), nx = c.ty, ny = c.tx, h = c.w / 2 * s - 1.3; if (h < 1) continue;
       [-1, 1].forEach((sd) => { const x2 = x + sd * nx * h, y2 = y + sd * ny * h; d.line(x, y, x2, y2); head(x, y, x2, y2, 1.1, [0, 0, 0]); });
     }
@@ -3791,7 +3793,8 @@ const SPEC_TEMPLATES = {"caj_rem":"UEsDBBQAAAAIAKICY11uP/UJZwEAABsGAAATAAAAW0Nvb
       if (!sat) { ig.strokeStyle = 'rgba(0,0,0,.16)'; ig.lineWidth = 1.5; for (let m = -Math.ceil(D / ms / 2 / st) * st; m <= D / ms / 2; m += st) { ig.beginPath(); ig.moveTo(px(m), 0); ig.lineTo(px(m), D); ig.stroke(); ig.beginPath(); ig.moveTo(0, py(m)); ig.lineTo(D, py(m)); ig.stroke(); } }
       ig.lineJoin = 'round'; ig.lineCap = 'round'; ig.beginPath(); loc.forEach(([x, y], i) => (i ? ig.lineTo(px(x), py(y)) : ig.moveTo(px(x), py(y)))); ig.strokeStyle = '#fff'; ig.lineWidth = 15; ig.stroke(); ig.strokeStyle = '#e11d1d'; ig.lineWidth = 7; ig.stroke();
       ig.font = 'bold 19px Arial'; ig.textAlign = 'center'; ig.textBaseline = 'middle'; const n = loc.length;
-      if (n > 2 && n <= 40) loc.forEach(([x, y], i) => { const X = px(x), Y = py(y); ig.beginPath(); ig.arc(X, Y, 7, 0, 7); ig.fillStyle = '#fff'; ig.fill(); ig.lineWidth = 2.5; ig.strokeStyle = '#000'; ig.stroke(); const a = i ? Math.atan2(py(loc[i][1]) - py(loc[i - 1][1]), px(loc[i][0]) - px(loc[i - 1][0])) : Math.atan2(py(loc[1][1]) - Y, px(loc[1][0]) - X), off = a + Math.PI / 2; if (i === 0 || i === n - 1 || (i + 1) % 5 === 0) { ig.lineWidth = 5; ig.strokeStyle = '#fff'; ig.strokeText(i === n - 1 ? 'FIN' : 'E-' + (i + 1), X + Math.cos(off) * 30, Y + Math.sin(off) * 30); ig.fillStyle = '#000'; ig.fillText(i === n - 1 ? 'FIN' : 'E-' + (i + 1), X + Math.cos(off) * 30, Y + Math.sin(off) * 30); } });
+      let lpX = -1e9, lpY = -1e9, lbX = -1e9, lbY = -1e9;
+      if (n > 2 && n <= 40) loc.forEach(([x, y], i) => { const X = px(x), Y = py(y); if (i > 0 && i < n - 1 && Math.hypot(X - lpX, Y - lpY) < 36) return; lpX = X; lpY = Y; ig.beginPath(); ig.arc(X, Y, 7, 0, 7); ig.fillStyle = '#fff'; ig.fill(); ig.lineWidth = 2.5; ig.strokeStyle = '#000'; ig.stroke(); const a = i ? Math.atan2(py(loc[i][1]) - py(loc[i - 1][1]), px(loc[i][0]) - px(loc[i - 1][0])) : Math.atan2(py(loc[1][1]) - Y, px(loc[1][0]) - X), off = a + Math.PI / 2; if (i === 0 || i === n - 1 || ((i + 1) % 5 === 0 && Math.hypot(X - lbX, Y - lbY) > 70) || Math.hypot(X - lbX, Y - lbY) > 120) { lbX = X; lbY = Y; ig.lineWidth = 5; ig.strokeStyle = '#fff'; ig.strokeText(i === n - 1 ? 'FIN' : 'E-' + (i + 1), X + Math.cos(off) * 30, Y + Math.sin(off) * 30); ig.fillStyle = '#000'; ig.fillText(i === n - 1 ? 'FIN' : 'E-' + (i + 1), X + Math.cos(off) * 30, Y + Math.sin(off) * 30); } });
       const dot = (x, y, col) => { ig.beginPath(); ig.arc(x, y, 14, 0, 7); ig.fillStyle = '#fff'; ig.fill(); ig.beginPath(); ig.arc(x, y, 9, 0, 7); ig.fillStyle = col; ig.fill(); };
       dot(px(loc[0][0]), py(loc[0][1]), '#16a34a'); dot(px(loc[n - 1][0]), py(loc[n - 1][1]), '#2563eb');
       ig.font = 'bold 22px Arial'; const tag = (txt, x, y) => { const w = ig.measureText(txt).width + 18; let bx = Math.max(14, Math.min(D - w - 14, x - w / 2)), by = Math.max(14, Math.min(D - 42, y)); ig.fillStyle = '#fff'; ig.fillRect(bx, by, w, 32); ig.strokeStyle = '#e11d1d'; ig.lineWidth = 2.5; ig.strokeRect(bx, by, w, 32); ig.fillStyle = '#b91c1c'; ig.textAlign = 'left'; ig.fillText(txt, bx + 9, by + 17); };
