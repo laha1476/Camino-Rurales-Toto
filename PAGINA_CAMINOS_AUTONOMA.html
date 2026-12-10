@@ -273,6 +273,7 @@ body[data-modo=con] .m-sin{display:none!important}
         <details class="f m-sin" id="genlib" open><summary style="cursor:pointer;font-weight:600">Genera la libreta estimada</summary>
           <div class="hint" style="font-size:12px;color:var(--ink-2);margin:6px 0">Con las coordenadas de inicio y final, el largo y el ancho, la aplicación arma la libreta (estaciones, azimuts, distancias y elevaciones). El camino lo trazas tocando sobre la imagen satelital; las elevaciones salen de un modelo digital de terreno (resolución cercana a 30 m, error de ±5 a 15 m). <b>Es una estimación para anteproyecto: no sustituye un levantamiento topográfico</b> y el plano lo indicará. Necesita internet (abre la página autónoma en Chrome, Edge o Safari).</div>
           <details class="f"><summary style="cursor:pointer;font-size:13px">Tengo el «cuadro de construcción» del plano (opcional)</summary>          <div class="f"><label for="g-cc">Cuadro de construcción (opcional)</label><textarea id="g-cc" rows="6" spellcheck="false" placeholder="0&#9;0.00&#9;5.20&#10;0-1&#9;51.97&#9;6.00&#10;1-2&#9;28.30&#9;6.00&#10;2-3&#9;25.43&#9;6.00"></textarea><div class="hint" style="font-size:12px;color:var(--ink-2);margin-top:4px">Si tienes el «cuadro de construcción» del plano, pégalo aquí: una línea por tramo con <b>lado, distancia y ancho</b> (como en tu tabla; no hacen falta azimut ni elevación). Las distancias y anchos de cada tramo se respetan tal cual; los azimuts salen de la forma del camino (línea recta o el trazo que dibujes sobre la imagen satelital) y las elevaciones del modelo de terreno. Con esto la separación entre estaciones se ignora.</div></div></details>
+          <details class="f"><summary style="cursor:pointer;font-size:13px">Tengo el contorno real medido en campo (opcional)</summary><div class="f"><label for="g-cnt">Contorno real por estación (opcional)</label><textarea id="g-cnt" rows="6" spellcheck="false" placeholder="E-1&#9;1.02&#9;-4.56&#9;-1.02&#9;4.56"></textarea><div class="hint" style="font-size:12px;color:var(--ink-2);margin-top:4px">Una línea por estación: <b>estación, izquierda este, izquierda norte, derecha este, derecha norte</b> (metros, medidos desde el eje de esa estación, norte arriba). Si lo pegas, los planos dibujan los bordes reales del camino en lugar de una franja pareja. Las estaciones que no anotes se dibujan con el ancho de la libreta.</div></div></details>
           <div class="f"><label for="g-sp">Separación entre estaciones (m)</label><input type="number" id="g-sp" inputmode="decimal" step="any" min="5" value="15"></div>
           <button type="button" id="b-gen-recta" class="link" style="font-weight:600">Generar en línea recta entre inicio y final</button>
           <button type="button" id="b-gen-trazo" class="link" style="font-weight:600;margin-left:10px">Trazar el camino sobre la imagen satelital</button>
@@ -434,6 +435,7 @@ const Libreta = (function () {
       }
       pts.push({ x, y, acu: r.acu, w: r.w, el: isFinite(r.el) ? r.el : null, lado: r.lado, est: r.est || ('E-' + (i + 1)), az: r.az, d: r.d });
     });
+    try { const el = document.getElementById('g-cnt'); if (el && el.value.trim()) el.value.split(/\n/).forEach((ln) => { const t = ln.replace(/,/g, '.').trim().split(/\s+/); const m = /(\d+)\s*$/.exec(t[0] || ''); const nn = t.slice(1).map(Number); if (m && nn.length >= 4 && nn.slice(0, 4).every(isFinite)) { const q = pts[parseInt(m[1], 10) - 1]; if (q) { q.cl = [nn[0], nn[1]]; q.cr = [nn[2], nn[3]]; } } }); } catch (e) { /* sin contorno */ }
     return { pts, hasAz, hasEl };
   }
 
@@ -2117,7 +2119,7 @@ const PdfGen = (function () {
   const prog = (a) => Math.floor(a / 1000 + 1e-9) + '+' + (a % 1000).toFixed(2).padStart(6, '0');
   const ESC = [50, 75, 100, 125, 150, 200, 250, 300, 400, 500, 600, 750, 1000, 1500, 2000, 3000, 5000];
   const fitN = (ok) => ESC.find(ok) || 5000;
-  const bboxM = (pts) => { let a = 1e9, b = -1e9, c = 1e9, e = -1e9; pts.forEach((p) => { const r = p.w / 2; a = Math.min(a, p.x - r); b = Math.max(b, p.x + r); c = Math.min(c, p.y - r); e = Math.max(e, p.y + r); }); return { w: b - a, h: e - c, minx: a, maxy: e }; };
+  const bboxM = (pts) => { let a = 1e9, b = -1e9, c = 1e9, e = -1e9; pts.forEach((p) => { const r = Math.max(p.w / 2, p.cl ? Math.hypot(p.cl[0], p.cl[1]) : 0, p.cr ? Math.hypot(p.cr[0], p.cr[1]) : 0); a = Math.min(a, p.x - r); b = Math.max(b, p.x + r); c = Math.min(c, p.y - r); e = Math.max(e, p.y + r); }); return { w: b - a, h: e - c, minx: a, maxy: e }; };
   const pickN = (pts, wCode, hCode) => { const bb = bboxM(pts); return fitN((n) => bb.w * 500 / n <= wCode && bb.h * 500 / n <= hCode); };
   const tableRows = (lib) => lib.pts.map((p, i) => ({ lado: i === 0 ? 'E-1' : (i === lib.pts.length - 1 && p.cortado ? 'FIN INTERV.' : p.lado), d: p.d, az: p.az, acu: p.acu, w: p.w, el: p.el }));
 
@@ -2137,8 +2139,8 @@ const PdfGen = (function () {
     const bb = bboxM(pts), ox = box.x + (box.w - bb.w * s) / 2, oy = box.y + (box.h - bb.h * s) / 2;
     const X = (x) => ox + (x - bb.minx) * s, Y = (y) => oy + (bb.maxy - y) * s;
     const car = v.tipo === 'carrilera', gap = v.gapc > 0 ? v.gapc : 0.8, hwf = (w) => (car ? gap / 2 + w : w / 2);
-    const left = pts.map((p, i) => { const t = tg[i], h = hwf(p.w); return [X(p.x - t[1] * h), Y(p.y + t[0] * h)]; });
-    const right = pts.map((p, i) => { const t = tg[i], h = hwf(p.w); return [X(p.x + t[1] * h), Y(p.y - t[0] * h)]; });
+    const left = pts.map((p, i) => { if (p.cl && !car) return [X(p.x + p.cl[0]), Y(p.y + p.cl[1])]; const t = tg[i], h = hwf(p.w); return [X(p.x - t[1] * h), Y(p.y + t[0] * h)]; });
+    const right = pts.map((p, i) => { if (p.cr && !car) return [X(p.x + p.cr[0]), Y(p.y + p.cr[1])]; const t = tg[i], h = hwf(p.w); return [X(p.x + t[1] * h), Y(p.y - t[0] * h)]; });
     const inL = car ? pts.map((p, i) => { const t = tg[i], h = gap / 2; return [X(p.x - t[1] * h), Y(p.y + t[0] * h)]; }) : null;
     const inR = car ? pts.map((p, i) => { const t = tg[i], h = gap / 2; return [X(p.x + t[1] * h), Y(p.y - t[0] * h)]; }) : null;
     const poly = (arr, st, cl) => d.lines(arr.slice(1).map((q, i) => [q[0] - arr[i][0], q[1] - arr[i][1]]), arr[0][0], arr[0][1], [1, 1], st, !!cl);
@@ -2148,7 +2150,10 @@ const PdfGen = (function () {
     const largo = pts[n - 1].acu; d.setLineWidth(0.08); d.setDrawColor(140);
     for (let q = sep; q < largo - 0.2; q += sep) { const c = at(q);
       if (car) { const h1 = hwf(c.w), h0 = gap / 2; d.line(X(c.x - c.ty * h1), Y(c.y + c.tx * h1), X(c.x - c.ty * h0), Y(c.y + c.tx * h0)); d.line(X(c.x + c.ty * h0), Y(c.y - c.tx * h0), X(c.x + c.ty * h1), Y(c.y - c.tx * h1)); }
-      else d.line(X(c.x - c.ty * c.w / 2), Y(c.y + c.tx * c.w / 2), X(c.x + c.ty * c.w / 2), Y(c.y - c.tx * c.w / 2)); }
+      else { let ia = -1; for (let i = 1; i < n; i++) if (q <= pts[i].acu + 1e-9) { ia = i; break; }
+        const A = ia > 0 ? pts[ia - 1] : null, B = ia > 0 ? pts[ia] : null;
+        if (A && A.cl && B.cl && A.cr && B.cr) { const u = B.acu === A.acu ? 0 : (q - A.acu) / (B.acu - A.acu); d.line(X(c.x + A.cl[0] + (B.cl[0] - A.cl[0]) * u), Y(c.y + A.cl[1] + (B.cl[1] - A.cl[1]) * u), X(c.x + A.cr[0] + (B.cr[0] - A.cr[0]) * u), Y(c.y + A.cr[1] + (B.cr[1] - A.cr[1]) * u)); }
+        else d.line(X(c.x - c.ty * c.w / 2), Y(c.y + c.tx * c.w / 2), X(c.x + c.ty * c.w / 2), Y(c.y - c.tx * c.w / 2)); } }
     d.setDrawColor(0);
     d.setLineWidth(0.12); d.setLineDashPattern([4, 1.5, 0.6, 1.5], 0); poly(pts.map((p) => [X(p.x), Y(p.y)]), 'S'); d.setLineDashPattern([], 0);
     if (car) { d.setLineWidth(0.6); poly(left, 'S'); poly(right, 'S'); poly(inL, 'S'); poly(inR, 'S'); d.setLineWidth(0.3);
@@ -2645,7 +2650,7 @@ const PdfGen = (function () {
     const dR = v.dirR, fq = (f) => (dR ? wd * (1 - f) : wd * f);
     endBox(d, T.X(pts[0].x) + (dR ? -30 : -4), y0 - 2, 'INICIO DEL PROYECTO', DA.latI || 'PENDIENTE', DA.lonI || 'PENDIENTE');
     endBox(d, T.X(pts[n - 1].x) + (dR ? -4 : -30), y0 - 2, 'FINAL DEL PROYECTO', DA.latF || 'PENDIENTE', DA.lonF || 'PENDIENTE');
-    [0.14, 0.5, 0.86].forEach((f, i) => { const q = fq(f); callBox(d, T, q, 'TRAMO DE CAMINO A MEJORAR', T.X(T.at(q).x) - 22, y0 + 11 + (i % 2) * 2, 38, -T.at(q).w / 2 * T.s); });
+    let lastBX = -1e9; [0.14, 0.5, 0.86].forEach((f, i) => { const q = fq(f); const bx0 = T.X(T.at(q).x) - 22; if (bx0 - lastBX < 42) return; lastBX = bx0; callBox(d, T, q, 'TRAMO DE CAMINO A MEJORAR', T.X(T.at(q).x) - 22, y0 + 11 + (i % 2) * 2, 38, -T.at(q).w / 2 * T.s); });
     { const sR = T.X(pts[0].x) > T.X(pts[n - 1].x); d.setFont('helvetica', 'bold'); d.setFontSize(6.5); d.text('INICIO DE CAMINO', T.X(pts[0].x) + (sR ? 3 : -3), T.Y(pts[0].y) - T.at(0).w / 2 * T.s - 3, { align: sR ? 'left' : 'right' }); d.text('FINAL DE CAMINO', T.X(pts[n - 1].x) + (sR ? -3 : 3), T.Y(pts[n - 1].y) - T.at(wd).w / 2 * T.s - 3, { align: sR ? 'right' : 'left' }); }
     cubre(d, 715, 508, 785, 526, 772, 519, 'ESCALA: 1/' + N);
     const F = (v.imgs && v.imgs.fotos) || [];
@@ -3888,7 +3893,7 @@ const SPEC_TEMPLATES = {"caj_rem":"UEsDBBQAAAAIAKICY11uP/UJZwEAABsGAAATAAAAW0Nvb
     }
   }
 
-  const DATA_IDS = ['d-latI', 'd-lonI', 'd-latF', 'd-lonF', 'd-utmE', 'd-utmN', 'd-dist', 'd-msnm', 'p-utm', 'g-sp', 'g-cc'], IMG_KEY = 'pcr:img3';
+  const DATA_IDS = ['d-latI', 'd-lonI', 'd-latF', 'd-lonF', 'd-utmE', 'd-utmN', 'd-dist', 'd-msnm', 'p-utm', 'g-sp', 'g-cc', 'g-cnt'], IMG_KEY = 'pcr:img3';
   function persist() {
     const datos = {}; DATA_IDS.forEach((i) => { datos[i] = $(i).value; });
     store.set({ form: readForm(), prices, datos, est: $('p-lib').dataset.est === '1', modo: document.body.dataset.modo || '', tr: { pts: TR.pts, orig: TR.orig } });
