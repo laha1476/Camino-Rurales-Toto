@@ -222,7 +222,7 @@ body[data-modo=con] .m-sin{display:none!important}
     <div id="n-auth"><div class="row2"><div class="f"><label for="n-mail">Correo</label><input type="email" id="n-mail" autocapitalize="off"></div><div class="f"><label for="n-pass">Contraseña</label><input type="password" id="n-pass" autocomplete="current-password"></div></div>
       <button type="button" class="link" id="n-in" style="font-weight:600">Entrar</button> · <button type="button" class="link" id="n-up">Crear mi cuenta</button></div>
     <div id="n-proj" hidden>
-      <div style="margin-bottom:6px"><button type="button" class="link" id="n-save" style="font-weight:700">Guardar en la nube</button> · <button type="button" class="link" id="n-copy">Guardar como proyecto nuevo (copia / ampliación)</button> · <button type="button" class="link" id="n-list">Actualizar lista</button> · <button type="button" class="link" id="n-out">Salir</button></div>
+      <div style="margin-bottom:6px"><button type="button" class="link" id="n-save" style="font-weight:700">Guardar en la nube</button> · <button type="button" class="link" id="n-copy">Guardar como proyecto nuevo (copia / ampliación)</button> · <button type="button" class="link" id="n-list">Actualizar lista</button> · <button type="button" class="link" id="n-imp" style="font-weight:700">Importar proyectos desde archivo</button><input type="file" id="n-impf" accept=".json,application/json" multiple hidden> · <button type="button" class="link" id="n-out">Salir</button></div>
       <div id="n-lista" style="font-size:13px"></div></div>
     <div id="n-msg" style="font-size:12px;margin-top:6px;color:var(--ink-2)"></div>
     <div style="font-size:11px;opacity:.7;margin-top:4px">Primera vez: escribe tu correo y una contraseña y toca «Crear mi cuenta». Después solo toca «Entrar». Tus proyectos solo los ves tú. Funciona en la página autónoma, no en la vista previa del artefacto.</div>
@@ -3971,6 +3971,18 @@ const SPEC_TEMPLATES = {"caj_rem":"UEsDBBQAAAAIAKICY11uP/UJZwEAABsGAAATAAAAW0Nvb
   $('n-in').addEventListener('click', wrapc(() => cauth(false))); $('n-up').addEventListener('click', wrapc(() => cauth(true)));
   $('n-out').addEventListener('click', () => { cloud.ses = null; cloud.pid = null; cloud.dirty = false; csave(); cstate(); $('n-lista').innerHTML = ''; nmsg('Sesión cerrada.'); });
   $('sb-save').addEventListener('click', wrapc(async () => { $('sb-save').disabled = true; try { await cguardar(false); } finally { $('sb-save').disabled = false; } })); $('sb-copy').addEventListener('click', wrapc(() => cguardar(true)));
+  
+  /* importar proyectos recuperados (.json): cada uno se guarda como proyecto NUEVO en la nube, sin tocar los existentes */
+  $('n-imp').addEventListener('click', () => $('n-impf').click());
+  $('n-impf').addEventListener('change', wrapc(async (ev) => {
+    const files = Array.from(ev.target.files || []); ev.target.value = ''; if (!files.length || !cloud.ses) return;
+    let lista = []; for (const f of files) { const j = JSON.parse(await f.text()); (Array.isArray(j) ? j : [j]).forEach((x) => { if (x && x.form) lista.push(x); }); }
+    if (!lista.length) { nmsg('El archivo no trae proyectos válidos.', true); return; }
+    if (!confirm('Se van a guardar ' + lista.length + ' proyecto(s) como proyectos nuevos en tu nube. No se reemplaza ninguno existente. ¿Continuar?')) return;
+    const f0 = readForm(); if (cloud.pid ? cloud.dirty : !!(f0.nombre || f0.monto)) await cguardar(false); // primero guarda el proyecto que tengas abierto
+    let ok = 0; for (const s of lista) { nmsg('Importando ' + (ok + 1) + ' de ' + lista.length + '…'); restaurar(s); persist(); recompute(); cloud.pid = null; await cguardar(true); ok++; }
+    nmsg('Listo: ' + ok + ' proyecto(s) importados. Ábrelos desde la lista de proyectos.');
+  }));
   $('n-save').addEventListener('click', wrapc(() => cguardar(false))); $('n-copy').addEventListener('click', wrapc(() => cguardar(true))); $('n-list').addEventListener('click', wrapc(clista));
   $('n-lista').addEventListener('click', wrapc(async (e) => { const a = e.target.closest('[data-ab]'), d = e.target.closest('[data-el]'); if (a) await cabrir(a.dataset.ab); else if (d) await celim(d.dataset.el); }));
   $('n-url').value = cloud.url; $('n-key').value = cloud.key; $('nube').open = !cloud.ses; cstate(); if (cloud.ses) clista().catch(() => nmsg('Sesión guardada; si no ves tus proyectos, vuelve a entrar.'));
