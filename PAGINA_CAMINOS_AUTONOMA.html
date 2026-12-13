@@ -2916,6 +2916,7 @@ const DxfGen = (function () {
         if (al) { g(72, al); g(11, r5(x)); g(21, r5(y)); g(31, 0); } g(100, 'AcDbText'); g(73, 0);
         bb(x, y); bb(x + (o.al === 'r' ? -1 : 1) * String(s).length * ht * 0.6, y + ht);
       },
+      ent(type, layer, a, lwv, fn) { g(0, type); g(5, hd()); g(330, TPL.owner); g(100, 'AcDbEntity'); g(8, layer); if (a != null) g(62, a); if (lwv) g(370, lwv); fn(g, bb); },
       tri(l, a, b, c) { head('SOLID', l); g(100, 'AcDbTrace'); [a, b, c, c].forEach((p, i) => { g(10 + i, r5(p[0])); g(20 + i, r5(p[1])); g(30 + i, 0); }); },
       hatch(l, pts, o) { // o: {solid, color, pat:'ANSI31'|'ANSI37', ang, sp}
         o = o || {}; head('HATCH', l, o.color == null ? 8 : o.color); g(100, 'AcDbHatch'); g(10, 0); g(20, 0); g(30, 0); g(210, 0); g(220, 0); g(230, 1);
@@ -2928,8 +2929,14 @@ const DxfGen = (function () {
         }
         g(98, 0);
       },
-      done(title) {
+      done(title, extraLayers) {
         let head = TPL.head;
+        if (extraLayers && extraLayers.length) {
+          const rec = extraLayers.map(([n, c], i) => '  0\nLAYER\n  5\n' + (0xE000 + i).toString(16).toUpperCase() + '\n330\n2\n100\nAcDbSymbolTableRecord\n100\nAcDbLayerTableRecord\n  2\n' + n + '\n 70\n0\n 62\n' + c + '\n  6\nContinuous\n370\n-3\n390\n13\n').join('');
+          const iL = head.indexOf('  2\nLAYER\n'), iE = head.indexOf('  0\nENDTAB', iL); if (iL >= 0 && iE > 0) head = head.slice(0, iE) + rec + head.slice(iE);
+          const sty = ['TXTB|arialbd.ttf', 'TXTI|ariali.ttf'].map((q, i) => { const [n, f] = q.split('|'); return '  0\nSTYLE\n  5\n' + (0xE800 + i).toString(16).toUpperCase() + '\n330\n5\n100\nAcDbSymbolTableRecord\n100\nAcDbTextStyleTableRecord\n  2\n' + n + '\n 70\n0\n 40\n0.0\n 41\n1.0\n 50\n0.0\n 71\n0\n 42\n2.5\n  3\n' + f + '\n  4\n\n'; }).join('');
+          const iS = head.indexOf('  2\nSTYLE\n'), iSE = head.indexOf('  0\nENDTAB', iS); if (iS >= 0 && iSE > 0) head = head.slice(0, iSE) + sty + head.slice(iSE);
+        }
         const ex = (k, a, b) => head.replace(new RegExp('\\$' + k + '\\n 10\\n[^\\n]*\\n 20\\n[^\\n]*\\n 30\\n[^\\n]*\\n'), '$' + k + '\n 10\n' + r5(a) + '\n 20\n' + r5(b) + '\n 30\n0.0\n');
         head = ex('EXTMIN', x0, y0); head = ex('EXTMAX', x1, y1);
         return head + out.join('') + TPL.tail;
@@ -3118,7 +3125,65 @@ const DxfGen = (function () {
     return w.done();
   }
   const toBytes = (str) => { const u = new Uint8Array(str.length); for (let i = 0; i < str.length; i++) u[i] = str.charCodeAt(i) & 255; return u; };
-  return { build, toBytes };
+
+  /* ---------- DXF idéntico al PDF: se ejecuta el MISMO dibujo del PDF con un "lienzo" que escribe DXF ---------- */
+  function fromPdf(PdfGenMod, R, meta, opts) {
+    const w = Writer(), PW = 841, PH = 594, GAP = 120, MM = 0.352778;
+    let page = 0, dc = [0, 0, 0], fc = [255, 255, 255], tc = [0, 0, 0], lw = 0.2, fs = 10, bold = false, ital = false, dash = [], dph = 0, nImg = 0;
+    const layers = new Set(), LNAMES = { 7: 'NEGRO', 8: 'GRIS', 9: 'GRIS-CLARO', 1: 'ROJO', 5: 'AZUL', 3: 'VERDE', 2: 'AMARILLO', 4: 'CIAN', 6: 'MAGENTA', 255: 'BLANCO' };
+    const PAL = [[1, 255, 0, 0], [2, 255, 255, 0], [3, 0, 160, 0], [4, 0, 255, 255], [5, 0, 0, 255], [6, 255, 0, 255], [7, 0, 0, 0], [8, 128, 128, 128], [9, 192, 192, 192], [250, 51, 51, 51], [251, 91, 91, 91], [252, 132, 132, 132], [253, 173, 173, 173], [254, 214, 214, 214], [255, 255, 255, 255]];
+    const aci = (c) => { if (c[0] >= 250 && c[1] >= 250 && c[2] >= 250) return 255; let b = 7, bd = 1e9; PAL.forEach(([n, r, g, bl]) => { const d2 = (c[0] - r) ** 2 + (c[1] - g) ** 2 + (c[2] - bl) ** 2; if (d2 < bd) { bd = d2; b = n; } }); if (b >= 250) b = b >= 253 ? 9 : 8; return b; };
+    const col = (a) => (a.length >= 3 ? [a[0], a[1], a[2]] : (typeof a[0] === 'number' ? [a[0], a[0], a[0]] : [0, 0, 0]));
+    const LW = [0, 5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211];
+    const snapLW = (mm) => { const v = mm * 100; let b = 0, bd = 1e9; LW.forEach((q) => { if (Math.abs(q - v) < bd) { bd = Math.abs(q - v); b = q; } }); return b; };
+    const X = (x) => x + page * (PW + GAP), Y = (y) => PH - y;
+    const lay = (kind, a) => { const n = 'PDF-' + kind + (kind === 'RELLENO' || kind === 'TEXTO' || kind === 'LINEA' ? '-' + (LNAMES[a] || 'COLOR') : ''); layers.add(n + '|' + (a === 255 ? 7 : a)); return n; };
+    const dashPath = (pts, closed) => { // parte la polilínea según el patrón de línea discontinua
+      const P = closed ? pts.concat([pts[0]]) : pts, out = []; let on = true, idx = 0, rem = dash[0], cur = [];
+      for (let i = 0; i < P.length - 1; i++) { let [x1, y1] = P[i]; const [x2, y2] = P[i + 1]; let L = Math.hypot(x2 - x1, y2 - y1); if (L < 1e-9) continue; const ux = (x2 - x1) / L, uy = (y2 - y1) / L; if (on && !cur.length) cur = [[x1, y1]];
+        while (L > rem + 1e-9) { x1 += ux * rem; y1 += uy * rem; L -= rem; if (on) { cur.push([x1, y1]); out.push(cur); cur = []; } else cur = [[x1, y1]]; on = !on; idx = (idx + 1) % dash.length; rem = dash[idx] || 0.01; }
+        rem -= L; if (on) cur.push([x2, y2]); }
+      if (on && cur.length > 1) out.push(cur); return out; };
+    const stroke = (pts, closed) => {
+      if (pts.length < 2) return; const a = aci(dc), l = lay('LINEA', a), lwv = snapLW(lw);
+      const emit = (q, cl) => w.ent('LWPOLYLINE', l, a, lwv, (g, bb) => { g(100, 'AcDbPolyline'); g(90, q.length); g(70, cl ? 1 : 0); q.forEach((p) => { g(10, r5(X(p[0]))); g(20, r5(Y(p[1]))); bb(X(p[0]), Y(p[1])); }); });
+      if (dash && dash.length > 1 && dash.some((u) => u > 0)) dashPath(pts, closed).forEach((q) => emit(q, false)); else emit(pts, closed); };
+    const fill = (pts) => { if (pts.length < 3) return; const a = aci(fc); w.hatch(lay('RELLENO', a), pts.map((p) => [X(p[0]), Y(p[1])]), { solid: true, color: a }); };
+    const paint = (pts, st, closed) => { st = st || 'S'; const f = /F/i.test(st), s = /S|D/i.test(st); if (f) fill(pts); if (s) stroke(pts, closed); };
+    const ell = (cx, cy, rx, ry) => { const q = []; for (let i = 0; i < 32; i++) { const t = i / 32 * 2 * Math.PI; q.push([cx + rx * Math.cos(t), cy + ry * Math.sin(t)]); } return q; };
+    const cv = document && document.createElement ? document.createElement('canvas').getContext('2d') : null;
+    const tw = (t) => { const s = String(t); if (cv) { cv.font = (bold ? 'bold ' : '') + (ital ? 'italic ' : '') + fs + 'px Arial, Helvetica, sans-serif'; return cv.measureText(s).width * MM; } return s.length * fs * 0.52 * MM; };
+    const D = {
+      internal: { scaleFactor: 1 },
+      addFileToVFS() { }, addFont() { }, saveGraphicsState() { }, restoreGraphicsState() { }, clip() { }, discardPath() { }, setLineJoin() { }, setLineCap() { },
+      addPage() { page++; return D; },
+      getNumberOfPages() { return page + 1; },
+      setDrawColor(...a) { dc = col(a); return D; }, setFillColor(...a) { fc = col(a); return D; }, setTextColor(...a) { tc = col(a); return D; },
+      setLineWidth(n) { lw = n; return D; }, setFontSize(n) { fs = n; return D; },
+      setFont(n, st) { st = String(st || 'normal'); bold = /bold/.test(st); ital = /italic/.test(st); return D; },
+      setLineDashPattern(a, p) { dash = (a || []).slice(); dph = p || 0; return D; },
+      getTextWidth(t) { return tw(t); },
+      splitTextToSize(t, mw) { const out = []; String(t).split('\n').forEach((par) => { let cur = ''; par.split(/\s+/).forEach((wd) => { const tr = cur ? cur + ' ' + wd : wd; if (cur && tw(tr) > mw) { out.push(cur); cur = wd; } else cur = tr; }); out.push(cur); }); return out; },
+      addImage(im, f, x, y, ww, hh) { nImg++; return D; },
+      line(x1, y1, x2, y2) { stroke([[x1, y1], [x2, y2]], false); return D; },
+      rect(x, y, ww, hh, st) { if (st === null) return D; paint([[x, y], [x + ww, y], [x + ww, y + hh], [x, y + hh]], st, true); return D; },
+      circle(x, y, r, st) { if (st === null) return D; if (/F/i.test(st || 'S')) fill(ell(x, y, r, r)); if (/S|D/i.test(st || 'S')) { const a = aci(dc); w.ent('CIRCLE', lay('LINEA', a), a, snapLW(lw), (g, bb) => { g(100, 'AcDbCircle'); g(10, r5(X(x))); g(20, r5(Y(y))); g(30, 0); g(40, r5(r)); bb(X(x) - r, Y(y) - r); bb(X(x) + r, Y(y) + r); }); } return D; },
+      triangle(a, b, c, e, f, g2, st) { paint([[a, b], [c, e], [f, g2]], st, true); return D; },
+      lines(segs, x, y, sc, st, closed) { const sx = (sc && sc[0]) || 1, sy = (sc && sc[1]) || 1; let cx = x, cy = y; const pts = [[cx, cy]];
+        segs.forEach((s) => { if (s.length >= 6) { const p0 = [cx, cy], c1 = [cx + s[0] * sx, cy + s[1] * sy], c2 = [cx + s[2] * sx, cy + s[3] * sy], p3 = [cx + s[4] * sx, cy + s[5] * sy]; for (let i = 1; i <= 8; i++) { const t = i / 8, u = 1 - t; pts.push([u * u * u * p0[0] + 3 * u * u * t * c1[0] + 3 * u * t * t * c2[0] + t * t * t * p3[0], u * u * u * p0[1] + 3 * u * u * t * c1[1] + 3 * u * t * t * c2[1] + t * t * t * p3[1]]); } cx = p3[0]; cy = p3[1]; } else { cx += s[0] * sx; cy += s[1] * sy; pts.push([cx, cy]); } });
+        paint(pts, st, !!closed); return D; },
+      text(t, x, y, o) { o = o || {}; const arr = Array.isArray(t) ? t : String(t).split('\n'), hmm = fs * MM, lh = hmm * (o.lineHeightFactor || 1.15), ang = (o.angle || 0) * Math.PI / 180, al = { center: 1, right: 2 }[o.align] || 0, a = aci(tc), l = lay('TEXTO', a);
+        arr.forEach((ln, i) => { const s = String(ln); if (!s.trim()) return; const px = x + i * lh * Math.sin(ang), py = y + i * lh * Math.cos(ang), ht = hmm * 0.72;
+          w.ent('TEXT', l, a, 0, (g, bb) => { g(100, 'AcDbText'); g(10, r5(X(px))); g(20, r5(Y(py))); g(30, 0); g(40, r5(ht)); g(1, esc(s)); if (ang) g(50, r5(o.angle)); g(7, bold ? 'TXTB' : (ital ? 'TXTI' : 'TXT')); if (al) { g(72, al); g(11, r5(X(px))); g(21, r5(Y(py))); g(31, 0); } g(100, 'AcDbText'); g(73, 0); const wd = tw(s); bb(X(px), Y(py)); bb(X(px) + (al === 2 ? -wd : wd) * Math.cos(ang), Y(py) + ht); }); });
+        return D; },
+    };
+    const FakeJsPDF = function () { return D; };
+    PdfGenMod.build(FakeJsPDF, R, meta, opts);
+    const extra = [...layers].map((s) => { const [n, c] = s.split('|'); return [n, +c]; });
+    return w.done('', extra);
+  }
+
+  return { build, toBytes, fromPdf };
 })();
 if (typeof module !== 'undefined') module.exports = DxfGen;
 </script>
@@ -3881,8 +3946,12 @@ const SPEC_TEMPLATES = {"caj_rem":"UEsDBBQAAAAIAKICY11uP/UJZwEAABsGAAATAAAAW0Nvb
         const ws = (v.remw || '').split(/[,;\s]+/).map(parseFloat).filter((x) => isFinite(x) && x > 0);
         const vv = Object.assign({}, R.inp, { remn: v.remn || 0, remwArr: ws.length ? ws : (v.libWs || []), lib: v.libu && v.libA ? v.libA : null });
         vv.largo = R.inp.largo; vv.ancho = R.inp.ancho; vv.sep = R.inp.sep || 2.5;
-        data = new Blob([DxfGen.toBytes(DxfGen.build(R, meta, vv))], { type: 'application/dxf' });
-        filename = 'TRAZO_Y_PLANOS_' + slug(v.nombre) + '.dxf';
+        let dxfTxt = null;
+        try {
+          dxfTxt = DxfGen.fromPdf(PdfGen, R, meta, { tipo: v.tipo, gapc: v.gapc > 0 ? v.gapc : 0.8, anchoC: v.tipo === 'carrilera' ? v.ancho : 0, tramoSegs: v.tipo === 'mixto' ? parseTramos(v.tramos, R.inp.largo).segs : null, remn: v.remn || 0, remwArr: ws.length ? ws : (v.libWs || []), lib: v.libu && v.libA ? v.libA : null, libEst: !!v.libEst, imgs: IMGS, datos: datosPl() });
+        } catch (e) { console.error('DXF desde PDF falló, uso el DXF antiguo', e); dxfTxt = null; }
+        data = new Blob([DxfGen.toBytes(dxfTxt || DxfGen.build(R, meta, vv))], { type: 'application/dxf' });
+        filename = 'PLANOS_' + slug(v.nombre) + '.dxf';
       } else {
         const buf = await DocxGen.build(JSZip, SPEC_TEMPLATES, R, meta);
         data = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
